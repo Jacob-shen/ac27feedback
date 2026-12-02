@@ -61,8 +61,9 @@
   <h1>Bug 反馈站</h1>
   <p class="sub">遇到 Bug 或有改进建议？填写下方内容直接提交，我们会尽快跟进处理。</p>
 
-  <!-- 两次独立提交：先 hotmail，再 gmail；每次都带完整附件 -->
+  <!-- action 里用逗号分隔两个邮箱：一次提交，两个邮箱各自收到完整邮件（含附件） -->
   <form id="feedbackForm" class="card"
+        action="https://formsubmit.co/jacobshenjb@hotmail.com,jacobshenjb@gmail.com"
         method="POST"
         enctype="multipart/form-data"
         target="hidden_iframe"
@@ -81,7 +82,7 @@
     </div>
 
     <div class="field">
-      <label for="files">图片 / 文件<span class="hint">选填，可多选，单个文件 ≤ 10MB（总大小建议 ≤ 5MB）</span></label>
+      <label for="files">图片 / 文件<span class="hint">选填，可多选，单个文件 ≤ 10MB</span></label>
       <input type="file" id="files" name="附件" multiple>
       <div class="file-list" id="fileList"></div>
     </div>
@@ -112,10 +113,6 @@
 (function () {
   'use strict';
 
-  var ENDPOINTS = [
-    'https://formsubmit.co/jacobshenjb@hotmail.com',
-    'https://formsubmit.co/jacobshenjb@gmail.com'
-  ];
   var MAX_FILE = 10 * 1024 * 1024;
 
   var form       = document.getElementById('feedbackForm');
@@ -131,9 +128,9 @@
   var doneEl     = document.getElementById('done');
   var againBtn   = document.getElementById('againBtn');
 
-  var stage    = 0;   // 0=待提交 1=发hotmail中 2=发gmail中 3=完成
-  var timer    = null;
-  var finished = false;
+  var submitted = false;
+  var timer     = null;
+  var finished  = false;
 
   function fmtSize(b){
     if (b<1024) return b+' B';
@@ -160,16 +157,9 @@
     });
   });
 
-  /* iframe load：第一次 -> 改成 gmail 再提交；第二次 -> 完成 */
   iframe.addEventListener('load', function () {
-    if (stage === 1) {
-      stage = 2;
-      form.action = ENDPOINTS[1];
-      form.submit();
-    } else if (stage === 2) {
-      stage = 3;
-      finish();
-    }
+    if (!submitted) return;
+    finish();
   });
 
   form.addEventListener('submit', function (e) {
@@ -193,21 +183,18 @@
     btn.disabled = true;
     btn.textContent = '正在提交…';
     finished = false;
+    submitted = true;
 
-    /* 第一次：hotmail */
-    stage = 1;
-    form.action = ENDPOINTS[0];
     form.submit();
 
-    /* 40 秒兜底（两次提交比一次慢，放宽） */
     timer = setTimeout(function () {
       if (!finished) finish();
-    }, 40000);
+    }, 30000);
   });
 
   againBtn.addEventListener('click', function () {
-    finished = false;
-    stage    = 0;
+    finished  = false;
+    submitted = false;
     clearTimeout(timer);
 
     form.reset();
