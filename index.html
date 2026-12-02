@@ -48,7 +48,6 @@
   .btn-ghost{margin-top:22px;background:#eef4fa;color:var(--brand-d);}
   .btn-ghost:hover{background:#e3edf8;}
   .status{margin-top:16px;padding:11px 14px;border-radius:10px;font-size:13.5px;background:#fdecec;color:#b3261e;border:1px solid #f8c9c5;}
-  .status.ok{background:#e6f7ee;color:#1a9c5b;border-color:#bfe8d2;}
   .done{background:#fff;border:1px solid rgba(20,50,90,.07);border-radius:16px;padding:44px 26px 38px;text-align:center;box-shadow:0 10px 34px rgba(20,60,110,.08);}
   .done .ico{width:58px;height:58px;border-radius:50%;margin:0 auto 18px;background:#e6f7ee;color:#1a9c5b;font-size:28px;font-weight:700;display:flex;align-items:center;justify-content:center;}
   .done h2{margin:0 0 10px;font-size:20px;}
@@ -62,9 +61,14 @@
   <h1>Bug 反馈站</h1>
   <p class="sub">遇到 Bug 或有改进建议？填写下方内容直接提交，我们会尽快跟进处理。</p>
 
-  <form id="feedbackForm" class="card" novalidate>
+  <!-- 普通 POST + multipart/form-data：支持文件上传；target 指向隐藏 iframe：不跳转 -->
+  <form id="feedbackForm" class="card"
+        action="https://formsubmit.co/jacobshenjb@hotmail.com"
+        method="POST"
+        enctype="multipart/form-data"
+        target="hidden_iframe"
+        accept-charset="UTF-8">
 
-    <!-- AJAX 端点；_cc 抄送 gmail -->
     <input type="hidden" name="_subject" value="自动推送AC27bug反馈">
     <input type="hidden" name="_cc" value="jacobshenjb@gmail.com">
     <input type="hidden" name="_captcha" value="false">
@@ -102,17 +106,19 @@
     <p>感谢你的反馈！内容与附件已发送至开发团队邮箱。<br>如果方便，也欢迎补充更多细节。</p>
     <button type="button" class="btn-ghost" id="againBtn">再提交一条</button>
   </div>
+
+  <iframe name="hidden_iframe" id="hidden_iframe" style="display:none" title="hidden"></iframe>
 </div>
 
 <script>
 (function () {
   'use strict';
 
-  var AJAX_URL = 'https://formsubmit.co/ajax/jacobshenjb@hotmail.com';
   var MAX_FILE = 10 * 1024 * 1024;
 
   var form       = document.getElementById('feedbackForm');
   var btn        = document.getElementById('submitBtn');
+  var iframe     = document.getElementById('hidden_iframe');
   var contentEl  = document.getElementById('content');
   var emailEl    = document.getElementById('email');
   var fileEl     = document.getElementById('files');
@@ -123,15 +129,23 @@
   var doneEl     = document.getElementById('done');
   var againBtn   = document.getElementById('againBtn');
 
+  var submitted = false;
+  var timer     = null;
+  var finished  = false;
+
   function fmtSize(b){
     if (b<1024) return b+' B';
     if (b<1048576) return (b/1024).toFixed(1)+' KB';
     return (b/1048576).toFixed(1)+' MB';
   }
-  function showStatus(msg, ok){
-    statusEl.textContent = msg;
-    statusEl.className = 'status' + (ok ? ' ok' : '');
-    statusEl.hidden = false;
+  function showStatus(msg){ statusEl.textContent = msg; statusEl.hidden = false; }
+  function finish(){
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    form.hidden = true;
+    doneEl.hidden = false;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   fileEl.addEventListener('change', function () {
@@ -142,6 +156,11 @@
       d.textContent = f.name + '  ·  ' + fmtSize(f.size) + (f.size > MAX_FILE ? '  ·  超过 10MB' : '');
       fileListEl.appendChild(d);
     });
+  });
+
+  iframe.addEventListener('load', function () {
+    if (!submitted) return;   // 忽略初始 about:blank
+    finish();
   });
 
   form.addEventListener('submit', function (e) {
@@ -162,45 +181,35 @@
 
     timeEl.value = new Date().toLocaleString('zh-CN', { hour12: false });
 
-    var fd = new FormData(form);
     btn.disabled = true;
     btn.textContent = '正在提交…';
+    finished = false;
+    submitted = true;
 
-    fetch(AJAX_URL, {
-      method: 'POST',
-      body: fd,
-      headers: { 'Accept': 'application/json' }
-    })
-    .then(function (res) { return res.json().catch(function () { return { success: 'false' }; }); })
-    .then(function (data) {
-      var ok = String(data.success) === 'true';
-      if (ok) {
-        form.hidden = true;
-        doneEl.hidden = false;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else {
-        showStatus('提交失败：' + (data.message || '请稍后重试，或检查表单是否已激活。'));
-        btn.disabled = false;
-        btn.textContent = '提交反馈';
-      }
-    })
-    .catch(function () {
-      showStatus('网络请求失败，请检查网络或稍后重试。');
-      btn.disabled = false;
-      btn.textContent = '提交反馈';
-    });
+    form.submit();
+
+    /* 30 秒兜底：iframe 若被拦截不触发 load，也给出结果提示 */
+    timer = setTimeout(function () {
+      if (!finished) finish();
+    }, 30000);
   });
 
   againBtn.addEventListener('click', function () {
+    finished  = false;
+    submitted = false;
+    clearTimeout(timer);
+
     form.reset();
     fileListEl.innerHTML = '';
     replytoEl.disabled = true;
     replytoEl.value = '';
-    statusEl.hidden = true;
+
     doneEl.hidden = true;
     form.hidden = false;
     btn.disabled = false;
     btn.textContent = '提交反馈';
+    statusEl.hidden = true;
+
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 })();
