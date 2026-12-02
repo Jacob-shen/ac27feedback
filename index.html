@@ -61,16 +61,14 @@
   <h1>Bug 反馈站</h1>
   <p class="sub">遇到 Bug 或有改进建议？填写下方内容直接提交，我们会尽快跟进处理。</p>
 
-  <!-- 主收件人 gmail（会收到激活邮件，可激活）；_cc 抄送 hotmail（已激活，能收到） -->
+  <!-- 双次独立提交：先 hotmail，再 gmail。每次都是完整 multipart POST，各自带附件 -->
   <form id="feedbackForm" class="card"
-        action="https://formsubmit.co/jacobshenjb@gmail.com"
         method="POST"
         enctype="multipart/form-data"
         target="hidden_iframe"
         accept-charset="UTF-8">
 
     <input type="hidden" name="_subject" value="自动推送AC27bug反馈">
-    <input type="hidden" name="_cc" value="jacobshenjb@hotmail.com">
     <input type="hidden" name="_captcha" value="false">
     <input type="hidden" name="_template" value="table">
     <input type="hidden" name="_replyto" id="replytoField" disabled>
@@ -114,6 +112,11 @@
 (function () {
   'use strict';
 
+  /* 双次独立提交的目标，顺序：先 hotmail，后 gmail */
+  var ENDPOINTS = [
+    'https://formsubmit.co/jacobshenjb@hotmail.com',
+    'https://formsubmit.co/jacobshenjb@gmail.com'
+  ];
   var MAX_FILE = 10 * 1024 * 1024;
 
   var form       = document.getElementById('feedbackForm');
@@ -129,7 +132,9 @@
   var doneEl     = document.getElementById('done');
   var againBtn   = document.getElementById('againBtn');
 
-  var submitted = false;
+  var stage     = 0;     // 0=待提交 1=第一次(hotmail)已发 2=第二次(gmail)已发 3=完成
+  var submitted = false; // 是否已发起提交，忽略初始 about:blank
+  var loadGuard = false; // 防 iframe 连续 load 误推进
   var timer     = null;
   var finished  = false;
 
@@ -158,9 +163,24 @@
     });
   });
 
+  /* iframe load：第一次 -> 改成 gmail 再提交；第二次 -> 完成 */
   iframe.addEventListener('load', function () {
-    if (!submitted) return;
-    finish();
+    if (!submitted) return;   // 忽略初始 about:blank
+    if (loadGuard) return;    // 防连续 load 误推进
+    loadGuard = true;
+    setTimeout(function () { loadGuard = false; }, 600);
+
+    if (stage === 1) {
+      stage = 2;
+      /* 稍等一下，确保第一次请求完全结束，再发第二次 */
+      setTimeout(function () {
+        form.action = ENDPOINTS[1];
+        form.submit();
+      }, 250);
+    } else if (stage === 2) {
+      stage = 3;
+      finish();
+    }
   });
 
   form.addEventListener('submit', function (e) {
@@ -185,17 +205,23 @@
     btn.textContent = '正在提交…';
     finished = false;
     submitted = true;
+    stage = 1;
 
+    /* 第一次：hotmail */
+    form.action = ENDPOINTS[0];
     form.submit();
 
+    /* 兜底：40 秒后无论 iframe 有没有触发，都显示完成 */
     timer = setTimeout(function () {
       if (!finished) finish();
-    }, 30000);
+    }, 40000);
   });
 
   againBtn.addEventListener('click', function () {
     finished  = false;
     submitted = false;
+    stage     = 0;
+    loadGuard = false;
     clearTimeout(timer);
 
     form.reset();
